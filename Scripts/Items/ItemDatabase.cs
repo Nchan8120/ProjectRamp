@@ -32,6 +32,7 @@ public static class ItemDatabase
 		new ItemData("Clutch", "Only on last ball, triples its score", ItemType.Stunt, 7),
 		new ItemData("Ghost", "Ball passes through one wall before becomeing solid again", ItemType.Stunt, 7),
 		new ItemData("Another Round", "Use to create a copy of the last item used", ItemType.Stunt, 6),
+		new ItemData("Highball", "Doubles your money (max +$20)", ItemType.Stunt, 5),
 	};
 
 	public static List<ItemData> HouseRules = new List<ItemData>

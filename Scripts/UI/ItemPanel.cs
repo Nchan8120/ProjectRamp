@@ -261,73 +261,78 @@ public partial class ItemPanel : Control
 		RefreshUI();
 	}
 	
+	// Runs when the player presses the "Use" button on an item slot.
 	private void OnUsePressed(int slotIndex)
 	{
 		if (slotIndex >= _gameState.OwnedItems.Count) return;
 		if (_gameState.OwnedItems[slotIndex] == null) return;
 
-		OwnedItem upgrade = _gameState.OwnedItems[slotIndex];
+		OwnedItem clicked = _gameState.OwnedItems[slotIndex];
 
-		// Mimic doesn't need a ball selected
-		if (upgrade.Name == "Another Round")
+		// Another Round turns into the last used item
+		if (clicked.Name == "Another Round")
 		{
-			UseMimic(slotIndex);
+			TransformAnotherRound(slotIndex);
 			return;
 		}
 
-		if (_selectedBallIndex < 0) return;
+		// normal items: run the effect using the right helper for the item's type
+		bool used = false;
+		if (clicked.Type == ItemType.Stunt)
+			used = TryRunStunt(clicked.Name);
+		else if (clicked.Type == ItemType.BallUpgrade)
+			used = TryApplyBallUpgrade(clicked.Name);
 
-		OwnedBall targetBall = _gameState.OwnedBalls[_selectedBallIndex];
+		// refused: keep the card
+		if (!used) return;
 
-		// block upgrades on locked balls
-		if (targetBall.IsLocked)
-		{
-			GD.Print("This ball cannot be modified!");
-			return;
-		}
+		// remember this item so Another Round can turn into it later
+		_gameState.LastItemUsed = clicked.Name;
+		_gameState.LastItemType = clicked.Type;
 
-		if (upgrade.Type != ItemType.BallUpgrade) return;
-
-		// find ball bag and apply upgrade
-		BallBag ballBag = GetTree().Root.FindChild("BallBag", true, false) as BallBag;
-		ballBag?.ApplyUpgradeToBall(_selectedBallIndex, upgrade);
-
-		// remember this for Mimic
-		_gameState.LastUsedItem = new ItemData(upgrade.Name, upgrade.Description, upgrade.Type, upgrade.PurchasePrice);
-
-		// consume the item
+		// the use succeeded, so remove the card and refresh the UI
 		_gameState.OwnedItems.RemoveAt(slotIndex);
 		_selectedBallIndex = -1;
+		RefreshMoneyLabel();
+		RefreshUI();
+	}
+	
+	// Replaces the Another Round card in its slot with a copy of the last used item.
+	private void TransformAnotherRound(int slotIndex)
+	{
+		// nothing used yet, so there is nothing to copy
+		if (_gameState.LastItemUsed == null) return;
 
-		GD.Print($"Applied {upgrade.Name} to ball {_selectedBallIndex + 1}");
+		// look up the full item data by name, searching the list for its type
+		ItemData data = ItemDatabase.GetListByType(_gameState.LastItemType)
+			.Find(i => i.Name == _gameState.LastItemUsed);
+		if (data == null) return;
+
+		// build the new card, then swap it into the same slot
+		OwnedItem copy = new OwnedItem(data);
+
+		// keep Another Round's purchase price so it can't be used to
+		// turn a cheap card into a more valuable one to sell
+		copy.PurchasePrice = _gameState.OwnedItems[slotIndex].PurchasePrice;
+
+		_gameState.OwnedItems[slotIndex] = copy;
+
+		GD.Print($"Another Round turned into {copy.Name}");
 		RefreshUI();
 	}
 
+	public void SetSelectedBall(int ballIndex)
+	{
+		_selectedBallIndex = ballIndex;
+		UpdateUseButtons();
+	}
+	// updates the on-screen money label (used after Highball or selling an item)
 	private void RefreshMoneyLabel()
 	{
+		// the money label lives in the game or shop scene, so search the whole tree for it
 		Label moneyLabel = GetTree().Root.FindChild("MoneyLabel", true, false) as Label;
 		if (moneyLabel != null)
 			moneyLabel.Text = $"${_gameState.Money}";
-	}
-	public void SetSelectedBall(int ballIndex)
-{
-	_selectedBallIndex = ballIndex;
-	UpdateUseButtons();
-}
-
-	private void UpdateUseButtons()
-	{
-		for (int i = 0; i < _slots.Count; i++)
-		{
-			bool hasItem = i < _gameState.OwnedItems.Count && _gameState.OwnedItems[i] != null;
-			bool isBallUpgrade = hasItem && _gameState.OwnedItems[i].Type == ItemType.BallUpgrade;
-			bool isMimic = hasItem && _gameState.OwnedItems[i].Name == "Another Round";
-			bool ballSelected = _selectedBallIndex >= 0;
-
-			if (_useButtons.Count > i)
-				_useButtons[i].Visible = (isBallUpgrade && ballSelected)
-									  || (isMimic && _gameState.LastUsedItem != null);
-		}
 	}
 	
 	private void OnSlotMouseEntered(int slotIndex)
@@ -338,18 +343,101 @@ public partial class ItemPanel : Control
 			_tooltip?.ShowItem(_gameState.OwnedItems[slotIndex], _slots[slotIndex]);
 	}
 	
-	private void UseMimic(int slotIndex)
+	// Runs a stunt by name. Returns true if the stunt was used.
+	private bool TryRunStunt(string stuntName)
 	{
-		ItemData last = _gameState.LastUsedItem;
-		if (last == null)
+		// stunts need a round in progress. RoundManager only exists in the game
+		// scene, so if we can't find it, we're in the shop and the stunt is refused
+		RoundManager roundManager = GetTree().GetFirstNodeInGroup("RoundManager") as RoundManager;
+		if (roundManager == null) return false;
+
+		// look up the effect class for this stunt
+		StuntEffect effect = StuntDatabase.GetEffect(stuntName);
+		if (effect == null)
 		{
-			GD.Print("Mimic: nothing to copy yet");
-			return;
+			// the stunt exists as a card but has no code yet
+			GD.Print($"Stunt {stuntName} has no effect implemented yet");
+			return false;
 		}
 
-		// Mimic turns into a copy of the last used item, same slot
-		_gameState.OwnedItems[slotIndex] = new OwnedItem(last);
-		GD.Print($"Another Round copied {last.Name}");
-		RefreshUI();
+		// give the effect access to game data, then fire it.
+		effect.Initialize(_gameState, roundManager);
+		return effect.Use();
+	}	
+	
+	// Applies a ball upgrade by name to the ball selected in the Ball Bag.
+	// Returns true if the upgrade was applied.
+	private bool TryApplyBallUpgrade(string upgradeName)
+	{
+		// ball upgrades need a target: the player must pick a ball in the bag first
+		if (_selectedBallIndex < 0) return false;
+
+		// locked balls (like the Bonus Ball) can't be modified
+		OwnedBall targetBall = _gameState.OwnedBalls[_selectedBallIndex];
+		if (targetBall.IsLocked)
+		{
+			GD.Print("This ball cannot be modified!");
+			return false;
+		}
+
+		// find the upgrade's ItemData by name. Another Round only stores the name,
+		// so we look the full data up again to build an OwnedItem
+		ItemData data = ItemDatabase.BallUpgrades.Find(i => i.Name == upgradeName);
+
+		// the Ball Bag UI is what actually changes the ball's UpgradeType
+		BallBag ballBag = GetTree().Root.FindChild("BallBag", true, false) as BallBag;
+		if (data == null || ballBag == null) return false;
+
+		// apply the upgrade. A temporary OwnedItem is passed because
+		// ApplyUpgradeToBall only reads its Name
+		ballBag.ApplyUpgradeToBall(_selectedBallIndex, new OwnedItem(data));
+		GD.Print($"Applied {upgradeName} to ball");
+		return true;
 	}
+	
+	// Decides which slots show their "Use" button.
+	// Called whenever slots are populated or a ball is selected/deselected.
+	private void UpdateUseButtons()
+	{
+		// RoundManager exists only in the game scene, so this tells us
+		// whether we are in a round (true) or in the shop (false)
+		bool inRound = GetTree().GetFirstNodeInGroup("RoundManager") != null;
+
+		// true if the player has picked a ball in the Ball Bag
+		bool ballSelected = _selectedBallIndex >= 0;
+
+		for (int i = 0; i < _slots.Count; i++)
+		{
+			// start hidden, then turn on only if the rules below allow it
+			bool visible = false;
+			bool hasItem = i < _gameState.OwnedItems.Count && _gameState.OwnedItems[i] != null;
+
+			if (hasItem)
+			{
+				OwnedItem item = _gameState.OwnedItems[i];
+
+				if (item.Name == "Another Round")
+				{
+					// transforming works anywhere (round or shop, ball selected or not),
+					// it only needs something to copy
+					visible = _gameState.LastItemUsed != null;
+				}
+				else if (item.Type == ItemType.BallUpgrade)
+				{
+					// ball upgrades need a selected ball
+					visible = ballSelected;
+				}
+				else if (item.Type == ItemType.Stunt)
+				{
+					// stunts need a round in progress
+					visible = inRound;
+				}
+			}
+
+			// apply the result to this slot's button
+			if (_useButtons.Count > i)
+				_useButtons[i].Visible = visible;
+		}
+	}
+	
 }
