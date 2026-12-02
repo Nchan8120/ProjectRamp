@@ -269,7 +269,7 @@ public partial class ItemPanel : Control
 		OwnedItem upgrade = _gameState.OwnedItems[slotIndex];
 
 		// Mimic doesn't need a ball selected
-		if (upgrade.Name == "Mimic")
+		if (upgrade.Name == "Another Round")
 		{
 			UseMimic(slotIndex);
 			return;
@@ -321,7 +321,7 @@ public partial class ItemPanel : Control
 		{
 			bool hasItem = i < _gameState.OwnedItems.Count && _gameState.OwnedItems[i] != null;
 			bool isBallUpgrade = hasItem && _gameState.OwnedItems[i].Type == ItemType.BallUpgrade;
-			bool isMimic = hasItem && _gameState.OwnedItems[i].Name == "Mimic";
+			bool isMimic = hasItem && _gameState.OwnedItems[i].Name == "Another Round";
 			bool ballSelected = _selectedBallIndex >= 0;
 
 			if (_useButtons.Count > i)
@@ -349,7 +349,7 @@ public partial class ItemPanel : Control
 
 		// Mimic turns into a copy of the last used item, same slot
 		_gameState.OwnedItems[slotIndex] = new OwnedItem(last);
-		GD.Print($"Mimic copied {last.Name}");
+		GD.Print($"Another Round copied {last.Name}");
 		RefreshUI();
 	}
 }
