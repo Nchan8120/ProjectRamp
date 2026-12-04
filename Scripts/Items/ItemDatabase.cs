@@ -25,14 +25,9 @@ public static class ItemDatabase
 
 	public static List<ItemData> Stunts = new List<ItemData>
 	{
-		new ItemData("Scope", "Shows trajectory preview for next throw", ItemType.Stunt, 4),
-		new ItemData("Magnet", "Pulls ball toward bullseye for one second", ItemType.Stunt, 5),
-		new ItemData("Double Down", "Costs 2 balls, next throw scores double", ItemType.Stunt, 6),
-		new ItemData("Nudge", "Give ball a small directional push mid air", ItemType.Stunt, 4),
-		new ItemData("Clutch", "Only on last ball, triples its score", ItemType.Stunt, 7),
-		new ItemData("Ghost", "Ball passes through one wall before becomeing solid again", ItemType.Stunt, 7),
 		new ItemData("Another Round", "Use to create a copy of the last item used", ItemType.Stunt, 6),
 		new ItemData("Highball", "Doubles your money (max +$20)", ItemType.Stunt, 5),
+		new ItemData("Bartender's Choice", "Destroys 1 random ball, adds 2 random upgraded balls", ItemType.Stunt, 7),
 	};
 
 	public static List<ItemData> HouseRules = new List<ItemData>

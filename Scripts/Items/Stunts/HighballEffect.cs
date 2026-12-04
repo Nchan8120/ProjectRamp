@@ -3,6 +3,7 @@ using Godot;
 public class HighballEffect : StuntEffect
 {
 	public const int MaxBonus = 20;
+	public override bool CanUseInShop => true;
 
 	public override bool Use()
 	{

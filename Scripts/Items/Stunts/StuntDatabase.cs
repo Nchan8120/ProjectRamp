@@ -5,6 +5,7 @@ public static class StuntDatabase
 		return name switch
 		{
 			"Highball" => new HighballEffect(),
+			"Bartender's Choice" => new BartendersChoiceEffect(),
 			_ => null
 		};
 	}

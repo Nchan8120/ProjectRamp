@@ -280,7 +280,7 @@ public partial class RoundManager : Node3D
 			GetTree().CallDeferred("change_scene_to_file", "res://scenes/shop_scene.tscn");
 		}
 	}
-
+	
 	private void GameOver()
 	{
 		IncrementVeteranBalls();
@@ -289,6 +289,7 @@ public partial class RoundManager : Node3D
 		GetTree().CallDeferred("change_scene_to_file", "res://scenes/run_end_screen.tscn");
 	}
 	
+	// rubber ball upgrade bonus points
 	public void AddBounceBonus(int bonus)
 	{
 		GD.Print($"AddBounceBonus called - bonus: {bonus}, score before: {_currentScore}");
@@ -299,6 +300,7 @@ public partial class RoundManager : Node3D
 		totemPanel?.RefreshUI();
 	}
 	
+	// Veteran Ball Upgrade
 	private void IncrementVeteranBalls()
 	{
 		foreach (OwnedBall ball in _gameState.OwnedBalls)
@@ -311,6 +313,23 @@ public partial class RoundManager : Node3D
 		}
 	}
 	
+	// called after the bag changes mid-round (for example Bartender's Choice)
+	// recalculates how many balls are left to throw
+	public void SyncBallsRemaining()
+	{
+		_ballsRemaining = _gameState.OwnedBalls.Count - _currentBallIndex;
+
+		// the current ball may have changed upgrade, so reload its effect and physics
+		UpdateCurrentBallEffect();
+		string upgradeType = _currentBallIndex < _gameState.OwnedBalls.Count
+			? _gameState.OwnedBalls[_currentBallIndex].UpgradeType
+			: "Standard";
+		_ball.ApplyPhysicsMaterial(upgradeType);
+
+		UpdateUI();
+	}
+	
+	// return a list of the scoring holes
 	public List<ScoringHole> GetScoringHoles()
 	{
 		List<ScoringHole> holes = new List<ScoringHole>();
@@ -322,7 +341,7 @@ public partial class RoundManager : Node3D
 		return holes;
 	}
 	
-	
+	// skip to the shop
 	public void EjectRound()
 	{
 		if (_currentScore > _gameState.HighestRoundScore)

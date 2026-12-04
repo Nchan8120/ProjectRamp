@@ -346,12 +346,7 @@ public partial class ItemPanel : Control
 	// Runs a stunt by name. Returns true if the stunt was used.
 	private bool TryRunStunt(string stuntName)
 	{
-		// stunts need a round in progress. RoundManager only exists in the game
-		// scene, so if we can't find it, we're in the shop and the stunt is refused
-		RoundManager roundManager = GetTree().GetFirstNodeInGroup("RoundManager") as RoundManager;
-		if (roundManager == null) return false;
-
-		// look up the effect class for this stunt
+		// look up the effect class for this stunt (HighballEffect, etc.)
 		StuntEffect effect = StuntDatabase.GetEffect(stuntName);
 		if (effect == null)
 		{
@@ -360,10 +355,27 @@ public partial class ItemPanel : Control
 			return false;
 		}
 
-		// give the effect access to game data, then fire it.
+		// refuse if the stunt doesn't work in the current scene
+		if (!CanUseStuntHere(effect))
+		{
+			GD.Print($"{stuntName} can't be used here");
+			return false;
+		}
+
+		// RoundManager is null in the shop, which is fine for shop-safe stunts
+		RoundManager roundManager = GetTree().GetFirstNodeInGroup("RoundManager") as RoundManager;
+
 		effect.Initialize(_gameState, roundManager);
 		return effect.Use();
-	}	
+	}
+	
+	// true if the stunt is allowed in the scene we're currently in
+	private bool CanUseStuntHere(StuntEffect effect)
+	{
+		// RoundManager only exists in the game scene
+		bool inRound = GetTree().GetFirstNodeInGroup("RoundManager") != null;
+		return inRound ? effect.CanUseInRound : effect.CanUseInShop;
+	}
 	
 	// Applies a ball upgrade by name to the ball selected in the Ball Bag.
 	// Returns true if the upgrade was applied.
@@ -429,8 +441,9 @@ public partial class ItemPanel : Control
 				}
 				else if (item.Type == ItemType.Stunt)
 				{
-					// stunts need a round in progress
-					visible = inRound;
+					// show the button only if the stunt has code and works in this scene
+					StuntEffect effect = StuntDatabase.GetEffect(item.Name);
+					visible = effect != null && CanUseStuntHere(effect);
 				}
 			}
 
